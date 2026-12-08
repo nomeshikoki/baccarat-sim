@@ -1,11 +1,43 @@
 // 画面の制御：ベット・配札演出・精算・罫線・設定
-import { Shoe, dealRound, settle, betMultiplier, handTotal, NUMBER_ODDS, RANK_LABEL, SUITS, BANKER_RULES, BET_DEFS } from './engine.js?v=202612071240';
-import { HOUSE_EDGE } from './house-edge.js?v=202612071240';
+import { Shoe, dealRound, settle, betMultiplier, handTotal, NUMBER_ODDS, RANK_LABEL, SUITS, BANKER_RULES, BET_DEFS } from './engine.js?v=202612080326';
+import { HOUSE_EDGE } from './house-edge.js?v=202612080326';
 
 const $ = (id) => document.getElementById(id);
-const KEY = 'baccarat-sim-v1';
-const START = 100000;
-const CHIPS = [100, 500, 1000, 5000, 10000];
+const KEY = 'baccarat-sim-v2'; // v2：ウォン単位
+const START = 1000000;
+const CHIPS = [10000, 50000, 100000, 500000, 1000000]; // 最低ベットは 10,000ウォン
+
+// パンフレットのテーブル図に書かれている各エリアの上限（MAX、ウォン）
+const NUM_MAX = { 1: 300000, 2: 500000, 3: 500000, 4: 500000, 5: 1000000, 6: 2000000, 8: 4000000, 9: 5000000 };
+const MAX = {
+  P: 20000000, B: 20000000, T: 3000000, T03: 500000, T46: 2000000, T79: 2000000,
+  PP: 2000000, BP: 2000000, PLUS: 300000, S7: 2000000, B7: 1000000, S6: 2000000, B6: 500000,
+  L6: 2000000, DT: 300000, P3: 6000000, B3: 5000000,
+};
+for (const [n, m] of Object.entries(NUM_MAX)) { MAX['PN' + n] = m; MAX['BN' + n] = m; }
+const maxOf = (id) => MAX[id] || Infinity;
+
+// テーブル図と同じ表記（n to 1・MAX・中国語の表示）
+const M = (id) => `<span class="max">MAX ${MAX[id].toLocaleString('en-US')}</span>`;
+const CELL = {
+  B3: () => `<span class="nm3">BANKER<br>3 CARDS<br>WIN</span><b class="to big">5 to 1</b>${M('B3')}`,
+  P3: () => `<span class="nm3">PLAYER<br>3 CARDS<br>WIN</span><b class="to big">4 to 1</b>${M('P3')}`,
+  BP: () => `<span class="nm">BANKER<br>PAIR</span><span class="pill navy">庄对子</span><b class="to big">11 to 1</b>${M('BP')}`,
+  PP: () => `<span class="nm red">PLAYER<br>PAIR</span><span class="pill red">闲对子</span><b class="to big">11 to 1</b>${M('PP')}`,
+  B6: () => `<span class="pill purple">BIG 6<small>3 cards</small></span><span class="to">50 to 1</span>${M('B6')}`,
+  S6: () => `<span class="pill purple">SMALL 6<small>2 cards</small></span><span class="to">22 to 1</span>${M('S6')}`,
+  L6: () => `<span class="pill purple">LUCKY 6</span><span class="to sm">2 cards 12 to 1<br>3 cards 20 to 1</span>${M('L6')}`,
+  B7: () => `<span class="pill purple">BIG 7<small>3 cards</small></span><span class="to">30 to 1</span>${M('B7')}`,
+  S7: () => `<span class="pill purple">SMALL 7<small>2 cards</small></span><span class="to">15 to 1</span>${M('S7')}`,
+  DT: () => `<span class="pill purple">DRAGON<br>TIGER</span><span class="to sm">4 cards 30 to 1<br>5 cards 40 to 1<br>6 cards 100 to 1</span>${M('DT')}`,
+  B: () => `<span class="pill navy big">BANKER<br>庄</span><b class="to huge">1 to 1</b>${M('B')}`,
+  P: () => `<span class="pill red big">PLAYER<br>闲</span><b class="to huge">1 to 1</b>${M('P')}`,
+  T: () => `<span class="pill green big">TIE 和</span><b class="to huge">8 to 1</b>${M('T')}`,
+  T03: () => `<b class="tie-n">0〜3 TIE</b><span class="to">40 to 1</span>${M('T03')}`,
+  T46: () => `<b class="tie-n">4〜6 TIE</b><span class="to">20 to 1</span>${M('T46')}`,
+  T79: () => `<b class="tie-n">7〜9 TIE</b><span class="to">17 to 1</span>${M('T79')}`,
+  PLUS: () => `<span class="nm gold">PAIR PLUS</span><span class="pill yellow">对子</span><span class="to sm">Single Pair : 4 to 1<br>Double Pair : 20 to 1<br>Twins Pair : 100 to 1</span>${M('PLUS')}`,
+};
 const SPEED = { normal: { label: '普通', ms: 420 }, fast: { label: '速い', ms: 160 }, instant: { label: '一瞬', ms: 0 } };
 
 // エリアに表示する名前と配当
@@ -49,7 +81,7 @@ const S = {
   bets: {},
   actions: [],
   lastBets: null,
-  chip: 1000,
+  chip: 10000,
   dealing: false,
   result: null, // 直前のゲームの結果表示（次の操作で消える）
   road: [],
@@ -66,32 +98,30 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------- テーブルの描画 ----------------
 function buildTable() {
-  for (const box of document.querySelectorAll('.nums')) {
-    const side = box.dataset.side;
-    box.innerHTML = Object.entries(NUMBER_ODDS).map(([n, o]) => `<div class="spot num" data-bet="${side}N${n}"><b class="n">${n}</b><span class="odds">${o}倍</span></div>`).join('');
-  }
   for (const el of document.querySelectorAll('.spot')) {
     const id = el.dataset.bet;
-    if (!el.classList.contains('num')) {
-      const [name, odds] = LABEL[id];
-      el.innerHTML = `<span class="name">${name}</span><span class="odds">${odds}</span>`;
-    }
+    const mk = el.querySelector('.mk'); // 丸数字（パンフレットのルール番号）は残す
+    const num = id.match(/^[PB]N(\d)$/);
+    el.innerHTML = num
+      ? `<b class="n">${num[1]}</b><span class="to">${NUMBER_ODDS[num[1]]} to 1</span>${M(id)}`
+      : CELL[id]();
+    if (mk) el.append(mk);
     el.insertAdjacentHTML('beforeend', '<span class="stack" hidden></span>');
-    el.title = `${BET_DEFS[id].name}：${COND[id] || (id[1] === 'N' ? `${id[0] === 'P' ? 'PLAYER' : 'BANKER'}が合計${id.slice(2)}で勝ち` : '')}`;
+    el.title = `${BET_DEFS[id].name}：${COND[id] || (num ? `${id[0] === 'P' ? 'PLAYER' : 'BANKER'}が合計${num[1]}で勝ち` : '')}（上限 ${fmt(maxOf(id))}ウォン）`;
     el.setAttribute('role', 'button');
     el.tabIndex = 0;
   }
   refreshBankerLabel();
 }
 function refreshBankerLabel() {
-  const odds = { even: '1倍', half6: '1倍（6で勝つと0.5倍）', comm5: '0.95倍（手数料5%）' }[S.settings.bankerRule];
-  document.querySelector('.spot[data-bet="B"] .odds').textContent = odds;
+  const el = document.querySelector('.spot[data-bet="B"] .to');
+  el.innerHTML = { even: '1 to 1', half6: '1 to 1<small>（6で勝つと1 to 2）</small>', comm5: '1 to 1<small>（手数料5%）</small>' }[S.settings.bankerRule];
 }
 
 function chipClass(v) {
-  let c = CHIPS[0];
-  for (const x of CHIPS) if (v >= x) c = x;
-  return 'c' + c;
+  let k = 0;
+  CHIPS.forEach((x, i) => { if (v >= x) k = i; });
+  return 'k' + k;
 }
 function renderSpots() {
   const show = S.result ? S.result.bets : S.bets;
@@ -130,6 +160,10 @@ function place(id, amt = S.chip) {
   clearResult();
   if (total() + amt > S.balance) {
     toast('残高が足りません');
+    return renderSpots();
+  }
+  if ((S.bets[id] || 0) + amt > maxOf(id)) {
+    toast(`このエリアの上限は ${fmt(maxOf(id))}ウォンです`);
     return renderSpots();
   }
   S.bets[id] = (S.bets[id] || 0) + amt;
@@ -174,6 +208,8 @@ function double() {
   if (S.dealing) return;
   clearResult();
   if (total() * 2 > S.balance) return toast('残高が足りません');
+  const over = Object.keys(S.bets).find((k) => S.bets[k] * 2 > maxOf(k));
+  if (over) return toast(`${BET_DEFS[over].name} が上限（${fmt(maxOf(over))}ウォン）を超えます`);
   for (const k of Object.keys(S.bets)) {
     S.actions.push([k, S.bets[k]]);
     S.bets[k] *= 2;
@@ -251,7 +287,7 @@ async function deal() {
   S.dealing = false;
   save();
   renderSpots();
-  if (S.balance < CHIPS[0] && !total()) toast('残高がなくなりました。設定から残高を戻せます');
+  if (S.balance < CHIPS[0] && !total()) toast('残高が最低ベット（10,000ウォン）を下回りました。設定から残高を戻せます');
 }
 function setResult(main, sub, w = '') {
   const r = $('result');
@@ -381,7 +417,7 @@ document.addEventListener('change', (e) => {
 
 // ---------------- チップ ----------------
 function buildChips() {
-  $('chips').innerHTML = CHIPS.map((v, i) => `<button type="button" class="chip c${v}" data-v="${v}" role="radio" aria-checked="${v === S.chip}" title="${fmt(v)}（${i + 1}）">${short(v)}</button>`).join('');
+  $('chips').innerHTML = CHIPS.map((v, i) => `<button type="button" class="chip k${i}" data-v="${v}" role="radio" aria-checked="${v === S.chip}" title="${fmt(v)}ウォン（${i + 1}）">${short(v)}</button>`).join('');
   $('chips').onclick = (e) => {
     const b = e.target.closest('.chip');
     if (b) selectChip(+b.dataset.v);
@@ -446,7 +482,7 @@ $('refillYes').onclick = () => {
   save();
   renderSettings(); renderSpots(); renderRoads(); renderStats();
   $('payout').innerHTML = '<li class="muted">まだゲームをしていません</li>';
-  toast('残高を 100,000 に戻しました');
+  toast('残高を 1,000,000ウォンに戻しました');
 };
 
 window.addEventListener('keydown', (e) => {

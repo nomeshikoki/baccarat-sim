@@ -26,39 +26,40 @@ async def main():
         await pg.goto(URL); await pg.wait_for_timeout(400)
         await pg.evaluate("__bac.S.settings.speed='instant'")
 
-        check('初期残高は100,000', await num(pg, '#balance') == 100000)
+        check('初期残高は1,000,000ウォン', await num(pg, '#balance') == 1000000)
         check('ベットエリアが33か所ある', await pg.locator('.spot').count() == 33)
+        check('パンフレットと同じ表記（to 1・MAX・丸数字）', '150 to 1' in await pg.inner_text('.spot[data-bet=BN1]') and 'MAX 300,000' in await pg.inner_text('.spot[data-bet=BN1]') and await pg.locator('.mk').count() == 14)
         await pg.click('.spot[data-bet=P]')
-        check('クリックで1,000のチップが置ける', await num(pg, '#betTotal') == 1000 and await pg.inner_text('.spot[data-bet=P] .stack') == '1K')
+        check('クリックで10,000ウォンのチップが置ける（最低ベット）', await num(pg, '#betTotal') == 10000 and await pg.inner_text('.spot[data-bet=P] .stack') == '10K')
         await pg.keyboard.press('4')
-        check('数字キー4で5,000のチップを選べる', await pg.get_attribute('.chip[data-v="5000"]', 'aria-checked') == 'true')
+        check('数字キー4で500,000のチップを選べる', await pg.get_attribute('.chip[data-v="500000"]', 'aria-checked') == 'true')
         await pg.click('.spot[data-bet=P]')
-        check('同じエリアに重ねて置ける（6K）', await pg.inner_text('.spot[data-bet=P] .stack') == '6K')
+        check('同じエリアに重ねて置ける（510K）', await pg.inner_text('.spot[data-bet=P] .stack') == '510K')
         await pg.click('#undoBtn')
-        check('取り消しで最後のチップが戻る', await num(pg, '#betTotal') == 1000)
+        check('取り消しで最後のチップが戻る', await num(pg, '#betTotal') == 10000)
         await pg.click('#doubleBtn')
-        check('×2 で倍になる', await num(pg, '#betTotal') == 2000)
+        check('×2 で倍になる', await num(pg, '#betTotal') == 20000)
         await pg.click('.spot[data-bet=T]', button='right')
         await pg.click('.spot[data-bet=T]')
         await pg.click('.spot[data-bet=T]', button='right')
-        check('右クリックでそのエリアのチップを戻す', await num(pg, '#betTotal') == 2000 and not await pg.is_visible('.spot[data-bet=T] .stack'))
+        check('右クリックでそのエリアのチップを戻す', await num(pg, '#betTotal') == 20000 and not await pg.is_visible('.spot[data-bet=T] .stack'))
         await pg.click('#clearBtn')
         check('クリアですべて戻る', await num(pg, '#betTotal') == 0)
 
         # --- 精算（カードを指定して検算） ---
-        await pg.keyboard.press('3')  # 1,000
+        await pg.keyboard.press('3')  # 100,000
         await pg.click('.spot[data-bet=P]')
-        await pg.keyboard.press('1')  # 100
+        await pg.keyboard.press('1')  # 10,000
         await pg.click('.spot[data-bet=PN9]')
         await rig(pg, [10, 10, 9, 7])  # P=9, B=7
         await pg.click('#dealBtn'); await pg.wait_for_timeout(200)
-        check('PLAYER 9 で勝ち：残高 = 100,000 − 1,100 + 2,000 + 600', await num(pg, '#balance') == 101500, await pg.inner_text('#balance'))
+        check('PLAYER 9 で勝ち：残高 = 1,000,000 − 110,000 + 200,000 + 60,000', await num(pg, '#balance') == 1150000, await pg.inner_text('#balance'))
         check('勝ったエリアが光る', 'win' in await pg.get_attribute('.spot[data-bet=PN9]', 'class'))
         check('結果の表示', 'PLAYER の勝ち' in await pg.inner_text('#result'))
-        check('精算の一覧に配当が出る', '+500' in await pg.inner_text('#payout') and '+1,000' in await pg.inner_text('#payout'))
+        check('精算の一覧に配当が出る', '+50,000' in await pg.inner_text('#payout') and '+100,000' in await pg.inner_text('#payout'))
         check('ゲーム後はベットが片付く', await num(pg, '#betTotal') == 0)
         await pg.click('#rebetBtn')
-        check('「同じベット」で前回のベットを再現', await num(pg, '#betTotal') == 1100)
+        check('「同じベット」で前回のベットを再現', await num(pg, '#betTotal') == 110000)
         await pg.click('#clearBtn')
 
         # ドラゴンタイガー6枚（100倍）とビッグ7・P3
@@ -68,27 +69,35 @@ async def main():
         before = await num(pg, '#balance')
         await rig(pg, [10, 10, 1, 1, 6, 5])  # P: 0,1 → 6 で 7（3枚）、B: 0,1 → 5 で 6（3枚）
         await pg.click('#dealBtn'); await pg.wait_for_timeout(200)
-        check('DRAGON TIGER（6枚）100倍＋PLAYER 3 CARDS 4倍', await num(pg, '#balance') == before + 100 * 100 + 100 * 4, f'{before} → {await num(pg, "#balance")}')
+        check('DRAGON TIGER（6枚）100倍＋PLAYER 3 CARDS 4倍', await num(pg, '#balance') == before + 10000 * 100 + 10000 * 4, f'{before} → {await num(pg, "#balance")}')
 
         # BANKER の配当ルール
         await pg.click('#settingsBtn')
         await pg.click('input[name=bankerRule][value=half6]')
         await pg.click('#settingsDlg [data-close]')
-        check('設定でBANKERの表示が変わる', '0.5倍' in await pg.inner_text('.spot[data-bet=B]'))
+        check('設定でBANKERの表示が変わる', '1 to 2' in await pg.inner_text('.spot[data-bet=B]'))
         await pg.keyboard.press('3')
         await pg.click('.spot[data-bet=B]')
         before = await num(pg, '#balance')
         await rig(pg, [10, 3, 5, 3, 10])  # B が 6（2枚）で勝ち
         await pg.click('#dealBtn'); await pg.wait_for_timeout(200)
-        check('「6で勝つと半額」：1,000 → +500', await num(pg, '#balance') == before + 500, f'{before} → {await num(pg, "#balance")}')
+        check('「6で勝つと半額」：100,000 → +50,000', await num(pg, '#balance') == before + 50000, f'{before} → {await num(pg, "#balance")}')
         await pg.click('#settingsBtn'); await pg.click('input[name=bankerRule][value=even]'); await pg.click('#settingsDlg [data-close]')
 
         # 残高不足
-        await pg.evaluate("__bac.S.balance = 300")
+        await pg.evaluate("__bac.S.balance = 30000")
         await pg.keyboard.press('3')
         await pg.click('.spot[data-bet=P]')
         check('残高が足りないとチップを置けない', await num(pg, '#betTotal') == 0 and '残高が足りません' in await pg.inner_text('#toast'))
-        await pg.evaluate("__bac.S.balance = 101500")
+        await pg.evaluate("__bac.S.balance = 5000000")
+        await pg.keyboard.press('5')  # 1,000,000
+        await pg.click('.spot[data-bet=DT]')
+        check('MAXを超えるベットはできない（DRAGON TIGER 上限300,000）', await num(pg, '#betTotal') == 0 and '上限' in await pg.inner_text('#toast'))
+        await pg.keyboard.press('2')  # 50,000
+        for i in range(6): await pg.click('.spot[data-bet=DT]')
+        check('MAXちょうど（300,000）までは置ける', await pg.inner_text('.spot[data-bet=DT] .stack') == '300K')
+        await pg.click('#clearBtn')
+        await pg.evaluate("__bac.S.balance = 1150000")
 
         # 罫線
         await pg.evaluate("__bac.shoe = new (Object.getPrototypeOf(__bac.shoe).constructor === Object ? class{} : Object)") if False else None
@@ -115,7 +124,7 @@ async def main():
         await pg.click('#refillBtn')
         check('残高を戻すときは確認が出る', await pg.is_visible('#refillAsk'))
         await pg.click('#refillYes')
-        check('残高を100,000に戻せる', await num(pg, '#balance') == 100000)
+        check('残高を1,000,000ウォンに戻せる', await num(pg, '#balance') == 1000000)
         await pg.click('#settingsDlg [data-close]')
 
         # 通常のシャッフル（本物の山札で200ゲーム）
@@ -135,7 +144,7 @@ async def main():
         box = await m.locator('#dealBtn').bounding_box()
         check('スマホで「配る」が画面下に固定されている', box and box['y'] + box['height'] <= 844 + 1, str(box))
         await m.tap('.spot[data-bet=B]')
-        check('スマホでタップしてベットできる', await num(m, '#betTotal') == 1000)
+        check('スマホでタップしてベットできる', await num(m, '#betTotal') == 10000)
         await m.screenshot(path='/tmp/bac_mobile.png')
 
         check('コンソールエラーがない', not errs, '; '.join(errs[:3]))

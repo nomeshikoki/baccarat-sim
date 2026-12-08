@@ -7,7 +7,7 @@
   <meta name="description" content="サイドベット付きバカラを仮想チップで遊べるシミュレーター。数字当て・ペア・SMALL/BIG 7と6・LUCKY 6・ドラゴンタイガー・ペアプラス・TIE MAX に対応。各ベットの期待値も表示。">
   <meta name="theme-color" content="#0d3b2c">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230d3b2c'/><rect x='7' y='6' width='12' height='17' rx='2' fill='white' transform='rotate(-10 13 14)'/><rect x='13' y='9' width='12' height='17' rx='2' fill='%23f5d27a' transform='rotate(8 19 17)'/></svg>">
-  <link rel="stylesheet" href="css/style.css?v=202612071240">
+  <link rel="stylesheet" href="css/style.css?v=202612080326">
 </head>
 <body>
   <header class="top">
@@ -16,8 +16,8 @@
       <div><b>バカラ・サイドベット</b><small>仮想チップのシミュレーター</small></div>
     </div>
     <div class="wallet">
-      <div class="money"><small>残高</small><b id="balance">0</b></div>
-      <div class="money bet"><small>ベット中</small><b id="betTotal">0</b></div>
+      <div class="money"><small>残高（ウォン）</small><b id="balance">0</b></div>
+      <div class="money bet"><small>ベット中（ウォン）</small><b id="betTotal">0</b></div>
     </div>
     <nav class="top-nav">
       <button type="button" class="link" id="rulesBtn">ルール・配当</button>
@@ -26,67 +26,82 @@
   </header>
 
   <main class="layout">
-    <section class="game">
-      <!-- 配札エリア -->
-      <div class="deal-area">
-        <div class="hand player" id="handP">
-          <div class="hand-head"><span class="side">PLAYER</span><span class="total" id="totalP">–</span></div>
-          <div class="cards" id="cardsP"></div>
-        </div>
-        <div class="result" id="result"><span class="result-main">チップを置いて「配る」</span><span class="result-sub"></span></div>
-        <div class="hand banker" id="handB">
-          <div class="hand-head"><span class="side">BANKER</span><span class="total" id="totalB">–</span></div>
-          <div class="cards" id="cardsB"></div>
-        </div>
+    <!-- 配札エリア -->
+    <section class="deal-area">
+      <div class="hand player" id="handP">
+        <div class="hand-head"><span class="side">PLAYER</span><span class="total" id="totalP">–</span></div>
+        <div class="cards" id="cardsP"></div>
       </div>
+      <div class="result" id="result"><span class="result-main">チップを置いて「配る」</span><span class="result-sub"></span></div>
+      <div class="hand banker" id="handB">
+        <div class="hand-head"><span class="side">BANKER</span><span class="total" id="totalB">–</span></div>
+        <div class="cards" id="cardsB"></div>
+      </div>
+    </section>
 
-      <!-- ベットテーブル -->
+    <!-- ベットテーブル（パンフレットの TABLE LAYOUT と同じ配置） -->
+    <section class="tablewrap">
       <div class="table" id="table">
-        <div class="band banker-band">
-          <div class="band-label">BANKER WINS ON</div>
-          <div class="nums" data-side="B"></div>
-          <div class="spot three" data-bet="B3"></div>
+        <div class="t-head bk">BANKER WINS ON</div>
+        <div class="t-nums bk">
+          <div class="spot num" data-bet="BN2" style="grid-area:1/1"></div>
+          <div class="spot num" data-bet="BN1" style="grid-area:2/1"><i class="mk">1</i></div>
+          <div class="spot num" data-bet="BN4" style="grid-area:1/2"></div>
+          <div class="spot num" data-bet="BN3" style="grid-area:2/2"></div>
+          <div class="spot num" data-bet="BN6" style="grid-area:1/3"></div>
+          <div class="spot num" data-bet="BN5" style="grid-area:2/3"></div>
+          <div class="spot num" data-bet="BN9" style="grid-area:1/4"></div>
+          <div class="spot num" data-bet="BN8" style="grid-area:2/4"></div>
+          <div class="spot three" data-bet="B3" style="grid-area:1/5/3/6"><i class="mk">2</i></div>
         </div>
-        <div class="row">
-          <div class="spot pair b" data-bet="BP"></div>
-          <div class="spot six" data-bet="S6"></div>
-          <div class="spot six" data-bet="B6"></div>
-          <div class="spot six lucky" data-bet="L6"></div>
-          <div class="spot main banker" data-bet="B"></div>
+        <div class="t-block">
+          <div class="spot pair bk" data-bet="BP" style="grid-area:1/1/3/2"><i class="mk">3</i></div>
+          <div class="spot six" data-bet="B6" style="grid-area:1/2"></div>
+          <div class="spot six" data-bet="S6" style="grid-area:2/2"><i class="mk">7</i></div>
+          <div class="spot six" data-bet="L6" style="grid-area:1/3/3/4"><i class="mk">8</i></div>
+          <div class="spot main bk" data-bet="B" style="grid-area:1/4/3/5"><i class="mk">6</i></div>
         </div>
-        <div class="row tie-row">
-          <div class="spot plus" data-bet="PLUS"></div>
-          <div class="spot tie" data-bet="T03"></div>
-          <div class="spot tie" data-bet="T46"></div>
-          <div class="spot tie" data-bet="T79"></div>
-          <div class="spot main tie-main" data-bet="T"></div>
+        <div class="t-block tie-block">
+          <div class="spot plus" data-bet="PLUS" style="grid-area:1/1"><i class="mk">9</i></div>
+          <div class="tiemax-label" style="grid-area:1/2"><span>TIE MAX</span><span class="zh">超级和</span><i class="mk">10</i></div>
+          <div class="spot tie" data-bet="T03" style="grid-area:1/3"></div>
+          <div class="spot tie" data-bet="T46" style="grid-area:1/4"></div>
+          <div class="spot tie" data-bet="T79" style="grid-area:1/5"></div>
+          <div class="spot main tie" data-bet="T" style="grid-area:1/6"></div>
         </div>
-        <div class="row">
-          <div class="spot pair p" data-bet="PP"></div>
-          <div class="spot seven" data-bet="S7"></div>
-          <div class="spot seven" data-bet="B7"></div>
-          <div class="spot seven dragon" data-bet="DT"></div>
-          <div class="spot main player" data-bet="P"></div>
+        <div class="t-block">
+          <div class="spot pair pl" data-bet="PP" style="grid-area:1/1/3/2"><i class="mk">3</i></div>
+          <div class="spot seven" data-bet="B7" style="grid-area:1/2"></div>
+          <div class="spot seven" data-bet="S7" style="grid-area:2/2"><i class="mk">4</i></div>
+          <div class="spot seven" data-bet="DT" style="grid-area:1/3/3/4"><i class="mk">5</i></div>
+          <div class="spot main pl" data-bet="P" style="grid-area:1/4/3/5"><i class="mk">6</i></div>
         </div>
-        <div class="band player-band">
-          <div class="band-label">PLAYER WINS ON</div>
-          <div class="nums" data-side="P"></div>
-          <div class="spot three" data-bet="P3"></div>
+        <div class="t-nums pl">
+          <div class="spot num" data-bet="PN2" style="grid-area:1/1"></div>
+          <div class="spot num" data-bet="PN1" style="grid-area:2/1"><i class="mk">1</i></div>
+          <div class="spot num" data-bet="PN4" style="grid-area:1/2"></div>
+          <div class="spot num" data-bet="PN3" style="grid-area:2/2"></div>
+          <div class="spot num" data-bet="PN6" style="grid-area:1/3"></div>
+          <div class="spot num" data-bet="PN5" style="grid-area:2/3"></div>
+          <div class="spot num" data-bet="PN9" style="grid-area:1/4"></div>
+          <div class="spot num" data-bet="PN8" style="grid-area:2/4"></div>
+          <div class="spot three" data-bet="P3" style="grid-area:1/5/3/6"><i class="mk">2</i></div>
         </div>
+        <div class="t-head pl">PLAYER WINS ON</div>
       </div>
+    </section>
 
-      <!-- チップと操作 -->
-      <div class="controls">
-        <div class="chips" id="chips" role="radiogroup" aria-label="チップの額"></div>
-        <div class="actions">
-          <button type="button" class="btn" id="undoBtn" title="最後に置いたチップを戻す（Z）">↶ 取り消し</button>
-          <button type="button" class="btn" id="clearBtn" title="すべてのチップを戻す">クリア</button>
-          <button type="button" class="btn" id="rebetBtn" title="前回と同じベット（R）">同じベット</button>
-          <button type="button" class="btn" id="doubleBtn" title="すべてのベットを2倍">×2</button>
-          <button type="button" class="btn deal" id="dealBtn" title="配る（Space / Enter）">配る</button>
-        </div>
-        <p class="hint">エリアをクリックでチップを置く ／ 右クリック・長押しでそのエリアのチップを戻す</p>
+    <!-- チップと操作 -->
+    <section class="controls">
+      <div class="chips" id="chips" role="radiogroup" aria-label="チップの額"></div>
+      <div class="actions">
+        <button type="button" class="btn" id="undoBtn" title="最後に置いたチップを戻す（Z）">↶ 取り消し</button>
+        <button type="button" class="btn" id="clearBtn" title="すべてのチップを戻す">クリア</button>
+        <button type="button" class="btn" id="rebetBtn" title="前回と同じベット（R）">同じベット</button>
+        <button type="button" class="btn" id="doubleBtn" title="すべてのベットを2倍">×2</button>
+        <button type="button" class="btn deal" id="dealBtn" title="配る（Space / Enter）">配る</button>
       </div>
+      <p class="hint">エリアをクリックでチップを置く ／ 右クリック・長押しでそのエリアのチップを戻す ／ 最低ベット 10,000ウォン</p>
     </section>
 
     <aside class="side-panel">
@@ -129,15 +144,15 @@
       <h3>その他</h3>
       <label class="check"><input type="checkbox" id="keepBets"> ゲームが終わってもベットを残す</label>
       <h3>チップ</h3>
-      <p class="muted small">残高を最初の 100,000 に戻します。罫線と成績もリセットされます。</p>
+      <p class="muted small">残高を最初の 1,000,000ウォンに戻します。罫線と成績もリセットされます。</p>
       <div class="row-btns">
-        <button type="button" class="btn" id="refillBtn">残高を 100,000 に戻す</button>
+        <button type="button" class="btn" id="refillBtn">残高を 1,000,000ウォンに戻す</button>
         <span id="refillAsk" hidden>本当に戻しますか？ <button type="button" class="btn danger" id="refillYes">戻す</button> <button type="button" class="btn" id="refillNo">やめる</button></span>
       </div>
     </div>
   </dialog>
 
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="js/app.js?v=202612071240"></script>
+  <script type="module" src="js/app.js?v=202612080326"></script>
 </body>
 </html>
