@@ -1,6 +1,9 @@
 // エンジンのテスト： node tests/engine.test.mjs
 import assert from 'node:assert/strict';
 import { Shoe, dealRound, bankerDraws, betMultiplier, settle, handTotal, BET_DEFS } from '../js/engine.js';
+import { bigRoadColumns, placeGrid, derivedRoad, allRoads, askRoad, readPattern } from '../js/roads.js';
+import { nextHandOdds, fullShoeCounts, rankCounts } from '../js/odds.js';
+import { HOUSE_EDGE } from '../js/house-edge.js';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log('✓', name); };
@@ -154,6 +157,87 @@ test('大量に配ったときの勝率が理論値に近い（P 44.6% / B 45.9%
   assert.ok(Math.abs(pct('P') - 44.62) < 0.4, `P ${pct('P')}`);
   assert.ok(Math.abs(pct('B') - 45.86) < 0.4, `B ${pct('B')}`);
   assert.ok(Math.abs(pct('T') - 9.52) < 0.3, `T ${pct('T')}`);
+});
+
+// ---------------- 罫線 ----------------
+const road = (str) => [...str].map((w) => ({ w }));
+
+test('大路：同じ側の連続は同じ列、TIEは直前の丸に付く', () => {
+  const { cols } = bigRoadColumns(road('BBTPPPB'));
+  assert.deepEqual(cols.map((c) => [c.w, c.items.length]), [['B', 2], ['P', 3], ['B', 1]]);
+  assert.equal(cols[0].items[1].ties, 1);
+});
+
+test('大路：7連続は6段目から右へ曲がる（ドラゴンテール）', () => {
+  const { cells, maxX } = placeGrid(bigRoadColumns(road('BBBBBBBP')).cols);
+  assert.ok(cells.has('0,5') && cells.has('1,5'));
+  assert.equal(maxX, 1);
+  assert.ok(cells.has('1,0')); // 次の P は2列目の1段目
+});
+
+test('大眼仔：ピンポン（交互）はすべて赤', () => {
+  assert.deepEqual(derivedRoad(bigRoadColumns(road('BPBPBPBP')).cols, 1), ['R', 'R', 'R', 'R', 'R', 'R']);
+});
+
+test('大眼仔：BBPPPB は 赤・青・青（教科書どおり）', () => {
+  assert.deepEqual(allRoads(road('BBPPPB')).bigEye, ['R', 'B', 'B']);
+});
+
+test('小路・曱甴路は2列・3列ずらして比べる', () => {
+  const r = allRoads(road('BPBPBPBP'));
+  assert.equal(r.small.length, 5);      // 3列目の2段目がないので4列目から
+  assert.equal(r.cockroach.length, 4);
+  assert.ok([...r.small, ...r.cockroach].every((c) => c === 'R'));
+});
+
+test('問路：次がBかPかで付く色が分かる', () => {
+  const a = askRoad(road('BBPP'), 'P'); // P列が3段目へ：B列（1つ前）に3段目がない・2段目はある → 青
+  assert.equal(a.bigEye, 'B');
+  const b = askRoad(road('BBPP'), 'B'); // 新しい列：P列とB列の長さが同じ → 赤
+  assert.equal(b.bigEye, 'R');
+  assert.equal(askRoad(road('B'), 'P').bigEye, null); // まだ書き始めない
+});
+
+test('流れの形の判定', () => {
+  assert.equal(readPattern(road('PBBBBB')).kind, 'dragon');
+  assert.equal(readPattern(road('PBBBBB')).follow, 'B');
+  assert.equal(readPattern(road('BPBPB')).kind, 'pingpong');
+  assert.equal(readPattern(road('BPBPB')).follow, 'P');
+  assert.equal(readPattern(road('BBPPBBP')).kind, 'double');
+  assert.equal(readPattern(road('BBPPBBP')).follow, 'P');
+  assert.equal(readPattern([]).follow, null);
+});
+
+// ---------------- 残りカードからの確率 ----------------
+test('満杯の8デッキ：P 44.62%・B 45.86%・T 9.52%（理論値）', () => {
+  const o = nextHandOdds(fullShoeCounts(8));
+  assert.ok(Math.abs(o.P - 0.446247) < 1e-5);
+  assert.ok(Math.abs(o.B - 0.458597) < 1e-5);
+  assert.ok(Math.abs(o.T - 0.095156) < 1e-5);
+  assert.ok(Math.abs(o.P + o.B + o.T - 1) < 1e-9);
+  assert.ok(Math.abs(o.hit.PP - 0.074699) < 1e-5);
+});
+
+test('期待値は5,000万ゲームのシミュレーションとほぼ一致', () => {
+  const o = nextHandOdds(fullShoeCounts(8));
+  for (const [id, d] of Object.entries(HOUSE_EDGE.bets)) assert.ok(Math.abs(o.ev[id] * 100 - d.ev) < 0.3, `${id} ${o.ev[id] * 100} vs ${d.ev}`);
+});
+
+test('残りカードで確率が変わる（6・7が減るとTIEが減り、8・9が減るとLUCKY 6が有利に近づく）', () => {
+  const base = nextHandOdds(fullShoeCounts(8));
+  const c1 = fullShoeCounts(8); c1[6] -= 20; c1[7] -= 20;
+  assert.ok(nextHandOdds(c1).T < base.T - 0.003);
+  const c2 = fullShoeCounts(8); c2[8] -= 20; c2[9] -= 20;
+  assert.ok(nextHandOdds(c2).ev.L6 > base.ev.L6 + 0.1);
+});
+
+test('実際のシューの残りでも確率の合計は1', () => {
+  const s = new Shoe(8);
+  for (let i = 0; i < 30; i++) dealRound(s);
+  const o = nextHandOdds(rankCounts(s.cards, s.pos));
+  assert.equal(o.n, s.remaining);
+  assert.ok(Math.abs(o.P + o.B + o.T - 1) < 1e-9);
+  assert.equal(nextHandOdds([0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]), null); // 残り6枚では計算しない
 });
 
 console.log(`\n${passed} 件のテストに合格しました`);

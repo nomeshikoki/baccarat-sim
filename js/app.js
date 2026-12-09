@@ -1,6 +1,8 @@
 // 画面の制御：ベット・配札演出・精算・罫線・設定
-import { Shoe, dealRound, settle, betMultiplier, handTotal, NUMBER_ODDS, RANK_LABEL, SUITS, BANKER_RULES, BET_DEFS } from './engine.js?v=202612080326';
-import { HOUSE_EDGE } from './house-edge.js?v=202612080326';
+import { Shoe, dealRound, settle, betMultiplier, handTotal, NUMBER_ODDS, RANK_LABEL, SUITS, BANKER_RULES, BET_DEFS } from './engine.js?v=202612090849';
+import { HOUSE_EDGE } from './house-edge.js?v=202612090849';
+import { allRoads, askRoad, readPattern, placeGrid, colorColumns } from './roads.js?v=202612090849';
+import { nextHandOdds, rankCounts, fullShoeCounts } from './odds.js?v=202612090849';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'baccarat-sim-v2'; // v2：ウォン単位
@@ -20,23 +22,23 @@ const maxOf = (id) => MAX[id] || Infinity;
 // テーブル図と同じ表記（n to 1・MAX・中国語の表示）
 const M = (id) => `<span class="max">MAX ${MAX[id].toLocaleString('en-US')}</span>`;
 const CELL = {
-  B3: () => `<span class="nm3">BANKER<br>3 CARDS<br>WIN</span><b class="to big">5 to 1</b>${M('B3')}`,
-  P3: () => `<span class="nm3">PLAYER<br>3 CARDS<br>WIN</span><b class="to big">4 to 1</b>${M('P3')}`,
-  BP: () => `<span class="nm">BANKER<br>PAIR</span><span class="pill navy">庄对子</span><b class="to big">11 to 1</b>${M('BP')}`,
-  PP: () => `<span class="nm red">PLAYER<br>PAIR</span><span class="pill red">闲对子</span><b class="to big">11 to 1</b>${M('PP')}`,
+  B3: () => `<span class="nm3">BANKER <br class="x">3 CARDS <br class="x">WIN</span><b class="to big">5 to 1</b>${M('B3')}`,
+  P3: () => `<span class="nm3">PLAYER <br class="x">3 CARDS <br class="x">WIN</span><b class="to big">4 to 1</b>${M('P3')}`,
+  BP: () => `<span class="nm">BANKER <br class="x">PAIR</span><span class="pill navy">庄对子</span><b class="to big">11 to 1</b>${M('BP')}`,
+  PP: () => `<span class="nm red">PLAYER <br class="x">PAIR</span><span class="pill red">闲对子</span><b class="to big">11 to 1</b>${M('PP')}`,
   B6: () => `<span class="pill purple">BIG 6<small>3 cards</small></span><span class="to">50 to 1</span>${M('B6')}`,
   S6: () => `<span class="pill purple">SMALL 6<small>2 cards</small></span><span class="to">22 to 1</span>${M('S6')}`,
   L6: () => `<span class="pill purple">LUCKY 6</span><span class="to sm">2 cards 12 to 1<br>3 cards 20 to 1</span>${M('L6')}`,
   B7: () => `<span class="pill purple">BIG 7<small>3 cards</small></span><span class="to">30 to 1</span>${M('B7')}`,
   S7: () => `<span class="pill purple">SMALL 7<small>2 cards</small></span><span class="to">15 to 1</span>${M('S7')}`,
-  DT: () => `<span class="pill purple">DRAGON<br>TIGER</span><span class="to sm">4 cards 30 to 1<br>5 cards 40 to 1<br>6 cards 100 to 1</span>${M('DT')}`,
-  B: () => `<span class="pill navy big">BANKER<br>庄</span><b class="to huge">1 to 1</b>${M('B')}`,
-  P: () => `<span class="pill red big">PLAYER<br>闲</span><b class="to huge">1 to 1</b>${M('P')}`,
+  DT: () => `<span class="pill purple">DRAGON <br class="x">TIGER</span><span class="to sm">4 cards 30 to 1<br>5 cards 40 to 1<br>6 cards 100 to 1</span>${M('DT')}`,
+  B: () => `<span class="pill navy big">BANKER <br class="x">庄</span><b class="to huge">1 to 1</b>${M('B')}`,
+  P: () => `<span class="pill red big">PLAYER <br class="x">闲</span><b class="to huge">1 to 1</b>${M('P')}`,
   T: () => `<span class="pill green big">TIE 和</span><b class="to huge">8 to 1</b>${M('T')}`,
   T03: () => `<b class="tie-n">0〜3 TIE</b><span class="to">40 to 1</span>${M('T03')}`,
   T46: () => `<b class="tie-n">4〜6 TIE</b><span class="to">20 to 1</span>${M('T46')}`,
   T79: () => `<b class="tie-n">7〜9 TIE</b><span class="to">17 to 1</span>${M('T79')}`,
-  PLUS: () => `<span class="nm gold">PAIR PLUS</span><span class="pill yellow">对子</span><span class="to sm">Single Pair : 4 to 1<br>Double Pair : 20 to 1<br>Twins Pair : 100 to 1</span>${M('PLUS')}`,
+  PLUS: () => `<span class="nm gold">PAIR PLUS</span><span class="pill yellow">对子</span><span class="to sm">Single<span class="l"> Pair :</span> 4 to 1<br>Double<span class="l"> Pair :</span> 20 to 1<br>Twins<span class="l"> Pair :</span> 100 to 1</span>${M('PLUS')}`,
 };
 const SPEED = { normal: { label: '普通', ms: 420 }, fast: { label: '速い', ms: 160 }, instant: { label: '一瞬', ms: 0 } };
 
@@ -65,7 +67,7 @@ const COND = {
 };
 
 // ---------------- 状態 ----------------
-const defaults = () => ({ balance: START, settings: { bankerRule: 'even', speed: 'normal', keepBets: false }, stats: { rounds: 0, wagered: 0, net: 0, best: 0 } });
+const defaults = () => ({ balance: START, settings: { bankerRule: 'even', speed: 'normal', keepBets: false, preDeal: 20 }, stats: { rounds: 0, wagered: 0, net: 0, best: 0 } });
 function load() {
   try {
     const d = JSON.parse(localStorage.getItem(KEY));
@@ -86,10 +88,35 @@ const S = {
   result: null, // 直前のゲームの結果表示（次の操作で消える）
   road: [],
 };
-let shoe = new Shoe(8);
+let shoe = null;
+const PRE_DEAL = [0, 10, 20, 30];
+// シュー（残りのカード）と罫線も保存して、再読み込みしても同じ台の続きから遊べるようにする
+const enc = (cards) => cards.map((c) => String.fromCharCode(48 + (c.rank - 1) * 4 + c.suit)).join('');
+const dec = (str) => [...str].map((ch) => { const k = ch.charCodeAt(0) - 48; return { rank: Math.floor(k / 4) + 1, suit: k % 4 }; });
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify({ balance: S.balance, settings: S.settings, stats: S.stats })); } catch { /* 保存できない環境でも遊べる */ }
+  const data = { balance: S.balance, settings: S.settings, stats: S.stats, road: S.road };
+  if (shoe && shoe.cards && shoe.cut) data.shoe = { c: enc(shoe.cards), pos: shoe.pos, cut: shoe.cut };
+  try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { /* 保存できない環境でも遊べる */ }
 }
+function restoreShoe() {
+  const d = saved.shoe;
+  if (!d || typeof d.c !== 'string' || d.c.length !== 416 || !Array.isArray(saved.road)) return false;
+  shoe = new Shoe(8);
+  shoe.cards = dec(d.c);
+  shoe.pos = d.pos;
+  shoe.cut = d.cut;
+  shoe.shuffled = false;
+  S.road = saved.road;
+  return true;
+}
+/** 新しいシュー：シャッフルして、設定の数だけゲームを自動で進める（ベットなし） */
+function startShoe() {
+  shoe = new Shoe(8);
+  S.road = [];
+  for (let i = 0; i < S.settings.preDeal; i++) S.road.push(roadEntry(dealRound(shoe)));
+  shoe.shuffled = false;
+}
+const roadEntry = (res) => ({ w: res.winner, pt: res.pt, bt: res.bt, pp: res.p[0].rank === res.p[1].rank, bp: res.b[0].rank === res.b[1].rank });
 
 const fmt = (v) => Math.round(v).toLocaleString('ja-JP');
 const short = (v) => (v >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : v >= 1000 ? +(v / 1000).toFixed(1) + 'K' : String(v));
@@ -98,6 +125,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------- テーブルの描画 ----------------
 function buildTable() {
+  // 各マスの位置：縦向き（パンフレット通り）と、それを時計回りに90度回した横向きの両方を CSS 変数で持つ
+  for (const el of document.querySelectorAll('[data-a]')) {
+    const R = +el.parentElement.dataset.rows;
+    const [r1, c1, r2, c2] = el.dataset.a.split('/').map(Number);
+    el.style.setProperty('--pr', `${r1} / ${r2}`);
+    el.style.setProperty('--pc', `${c1} / ${c2}`);
+    el.style.setProperty('--lr', `${c1} / ${c2}`);
+    el.style.setProperty('--lc', `${R + 2 - r2} / ${R + 2 - r1}`);
+  }
   for (const el of document.querySelectorAll('.spot')) {
     const id = el.dataset.bet;
     const mk = el.querySelector('.mk'); // 丸数字（パンフレットのルール番号）は残す
@@ -232,11 +268,12 @@ async function deal() {
   S.balance -= stake;
   renderSpots();
 
-  const res = dealRound(shoe);
-  if (res.shuffled && S.road.length) {
-    S.road = [];
-    toast('カードをシャッフルしました（新しいシュー）');
+  if (shoe.needsShuffle()) {
+    startShoe();
+    renderRoads();
+    toast(S.settings.preDeal ? `新しいシューです。${S.settings.preDeal}ゲーム進めたところから始めます` : 'カードをシャッフルしました（新しいシュー）');
   }
+  const res = dealRound(shoe);
   const ms = SPEED[S.settings.speed].ms;
   $('cardsP').innerHTML = '';
   $('cardsB').innerHTML = '';
@@ -273,7 +310,7 @@ async function deal() {
   setResult(head, sub, res.winner);
 
   // 罫線・成績・精算の一覧
-  S.road.push({ w: res.winner, pt: res.pt, bt: res.bt, pp: res.p[0].rank === res.p[1].rank, bp: res.b[0].rank === res.b[1].rank });
+  S.road.push(roadEntry(res));
   S.stats.rounds++;
   S.stats.wagered += stake;
   S.stats.net += s.net;
@@ -306,9 +343,32 @@ function renderPayout(s) {
 }
 
 // ---------------- 罫線 ----------------
+const ROWS = 6;
+/** 6段の表を描く。cells は placeGrid の結果。cls(item) でマスのクラス、inner(item) で中身 */
+function fitCols(el, px, fallback) {
+  const w = el.clientWidth - 6;
+  const cols = w > 0 ? Math.max(8, Math.floor(w / px)) : fallback;
+  el.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  el.style.setProperty('--cols', cols);
+  return cols;
+}
+function gridHtml(cells, maxX, cols, cls, inner = () => '') {
+  const lastX = Math.max(cols - 1, maxX + 1); // 右端に1列空けて、次の結果の場所を見せる
+  const from = Math.max(0, lastX - cols + 1);
+  let g = '';
+  for (let x = from; x < from + cols; x++)
+    for (let y = 0; y < ROWS; y++) {
+      const v = cells.get(`${x},${y}`);
+      g += `<span class="${v ? cls(v) : ''}" style="grid-column:${x - from + 1};grid-row:${y + 1}">${v ? inner(v) : ''}</span>`;
+    }
+  return g;
+}
+const sideName = (s) => (s === 'P' ? 'PLAYER' : s === 'B' ? 'BANKER' : 'TIE');
+const DOT = { bigEye: 'ring', small: 'dot', cockroach: 'slash' };
+
 function renderRoads() {
-  const COLS = 12, ROWS = 6;
-  // 列（6個ずつ）がずれないように、表示しきれない古い分は6の倍数単位で捨てる
+  // 珠盤路（ビーズ）：1ゲーム1マス、上から下・左から右
+  const COLS = 12;
   const start = Math.max(0, Math.ceil((S.road.length - COLS * ROWS) / ROWS) * ROWS);
   const recent = S.road.slice(start);
   let html = '';
@@ -316,46 +376,93 @@ function renderRoads() {
     const col = Math.floor(i / ROWS), row = i % ROWS;
     const r = recent[col * ROWS + row];
     html += r
-      ? `<span class="bd ${r.w}" style="grid-column:${col + 1};grid-row:${row + 1}">${r.w === 'T' ? r.pt : r.w === 'P' ? r.pt : r.bt}${r.pp ? '<i class="pp"></i>' : ''}${r.bp ? '<i class="bpd"></i>' : ''}</span>`
+      ? `<span class="bd ${r.w}" style="grid-column:${col + 1};grid-row:${row + 1}">${r.w === 'B' ? '庄' : r.w === 'P' ? '闲' : '和'}${r.pp ? '<i class="pp"></i>' : ''}${r.bp ? '<i class="bpd"></i>' : ''}</span>`
       : `<span class="bd empty" style="grid-column:${col + 1};grid-row:${row + 1}"></span>`;
   }
   $('bead').innerHTML = html;
   const c = { P: 0, B: 0, T: 0, pp: 0, bp: 0 };
   for (const r of S.road) { c[r.w]++; if (r.pp) c.pp++; if (r.bp) c.bp++; }
   const n = S.road.length || 1;
-  $('counts').innerHTML = `<span class="ct P">P ${c.P}<small>${Math.round((c.P / n) * 100)}%</small></span><span class="ct B">B ${c.B}<small>${Math.round((c.B / n) * 100)}%</small></span><span class="ct T">T ${c.T}<small>${Math.round((c.T / n) * 100)}%</small></span><span class="ct">Pペア ${c.pp}</span><span class="ct">Bペア ${c.bp}</span>`;
-  $('shoeInfo').textContent = `このシュー ${S.road.length}ゲーム・残り ${shoe.remaining}枚`;
+  $('counts').innerHTML = `<span class="ct B">B ${c.B}<small>${Math.round((c.B / n) * 100)}%</small></span><span class="ct P">P ${c.P}<small>${Math.round((c.P / n) * 100)}%</small></span><span class="ct T">T ${c.T}<small>${Math.round((c.T / n) * 100)}%</small></span><span class="ct">Bペア ${c.bp}</span><span class="ct">Pペア ${c.pp}</span>`;
+  $('shoeInfo').textContent = `${S.road.length}ゲーム目まで・残り ${shoe.remaining}枚`;
 
-  // 大路：同じ側の連続を縦に並べ、6段を超えたら右へ曲げる（ドラゴンテール）
-  const cells = new Map();
-  let col = -1, row = 0, startCol = -1, prev = null, last = null, pendingTies = 0;
-  for (const r of S.road) {
-    if (r.w === 'T') {
-      if (last) last.ties++;
-      else pendingTies++;
-      continue;
-    }
-    if (r.w !== prev) {
-      startCol++;
-      while (cells.has(`${startCol},0`)) startCol++;
-      col = startCol; row = 0;
-    } else if (row + 1 < ROWS && !cells.has(`${col},${row + 1}`)) row++;
-    else col++;
-    last = { w: r.w, ties: pendingTies, pp: r.pp, bp: r.bp };
-    pendingTies = 0;
-    cells.set(`${col},${row}`, last);
-    prev = r.w;
-  }
-  const maxCol = Math.max(19, ...[...cells.keys()].map((k) => +k.split(',')[0]));
-  const from = Math.max(0, maxCol - 19);
-  let g = '';
-  for (let x = from; x <= maxCol; x++) {
-    for (let y = 0; y < ROWS; y++) {
-      const v = cells.get(`${x},${y}`);
-      g += `<span class="br ${v ? v.w : ''}" style="grid-column:${x - from + 1};grid-row:${y + 1}">${v && v.ties ? `<i class="tie">${v.ties > 1 ? v.ties : ''}</i>` : ''}</span>`;
-    }
-  }
-  $('bigroad').innerHTML = g;
+  // 大路（TIEは斜線、ペアは小さな点）
+  const R = allRoads(S.road);
+  const big = placeGrid(R.cols, ROWS);
+  if (R.leadTies && !R.cols.length) big.cells.set('0,0', { w: 'T0', ties: R.leadTies });
+  $('bigroad').innerHTML = gridHtml(big.cells, big.maxX, fitCols($('bigroad'), 12, 24), (v) => 'br ' + v.w,
+    (v) => `${v.ties ? `<i class="tie">${v.ties > 1 ? v.ties : ''}</i>` : ''}${v.bp ? '<i class="bpd"></i>' : ''}${v.pp ? '<i class="pp"></i>' : ''}`);
+  // 下三路
+  const draw = (id, seq, cols, kind) => {
+    const g = placeGrid(colorColumns(seq), ROWS);
+    $(id).innerHTML = gridHtml(g.cells, g.maxX, fitCols($(id), 8, cols), (v) => `dr ${kind} ${v.w}`);
+  };
+  draw('bigEye', R.bigEye, 40, 'ring');
+  draw('smallRoad', R.small, 20, 'dot');
+  draw('cockroach', R.cockroach, 20, 'slash');
+
+  // 問路：次が BANKER / PLAYER なら下三路に何色が付くか
+  const icon = (kind, col) => (col ? `<i class="dr ${kind} ${col}" title="${col === 'R' ? '赤' : '青'}"></i>` : '<i class="dr none" title="まだ書き始めていない">–</i>');
+  $('ask').innerHTML = ['B', 'P'].map((side) => {
+    const a = askRoad(S.road, side);
+    return `<div class="ask-row ${side}"><b>${side === 'B' ? '庄問路' : '闲問路'}</b><span class="muted">次が${sideName(side)}なら</span>${icon('ring', a.bigEye)}${icon('dot', a.small)}${icon('slash', a.cockroach)}</div>`;
+  }).join('');
+  renderAdvice();
+}
+
+// ---------------- アドバイス ----------------
+const pct = (x, d = 1) => (x * 100).toFixed(d) + '%';
+const evTxt = (x) => `${x > 0 ? '+' : ''}${(x * 100).toFixed(1)}%`;
+// 期待値がプラスになる理由が「パンフレットの配当の読み取り」や「配当の設定」によるもの
+const CAVEAT = {
+  BN4: '⚠ パンフレットの配当（50 to 1）の読み取りが違う可能性あり',
+  BN5: '⚠ パンフレットの配当（30 to 1）の読み取りが違う可能性あり',
+  B: '⚠ 設定「BANKER勝ちは常に1倍」のとき。実際の台では手数料などがあることが多い',
+};
+function renderAdvice() {
+  const rule = S.settings.bankerRule;
+  const fresh = shoe.needsShuffle();
+  // 次のゲームが新しいシューになるときは、満杯のシューで計算（参考）
+  const counts = fresh ? fullShoeCounts(8) : rankCounts(shoe.cards, shoe.pos);
+  const o = nextHandOdds(counts, rule);
+  if (!o) { $('advice').innerHTML = '<p class="muted small">残りのカードが少ないため計算できません。</p>'; return; }
+  $('adviceInfo').textContent = fresh ? '次は新しいシュー' : `残り${o.n}枚で計算`;
+
+  const main = [['B', o.B], ['P', o.P], ['T', o.T]].sort((x, y) => y[1] - x[1]);
+  const top = main[0][0];
+  const noTie = o.B + o.P;
+  const base = (id) => (id === 'B' ? HOUSE_EDGE.banker[rule] : HOUSE_EDGE.bets[id].ev) / 100;
+
+  // 期待値の高い順（プラス＝有利）
+  const ranked = Object.keys(o.ev).map((id) => ({ id, ev: o.ev[id], hit: o.hit[id], diff: o.ev[id] - base(id) })).sort((x, y) => y.ev - x.ev);
+  const good = ranked.filter((r) => r.ev > 0);
+  const best = good.length ? good : ranked.slice(0, 3);
+  // このシューで普段より有利になっているサイドベット（期待値が1%以上上がったもの）
+  const up = ranked.filter((r) => !['P', 'B'].includes(r.id) && r.diff > 0.01 && r.ev <= 0).sort((x, y) => y.diff - x.diff).slice(0, 3);
+
+  const pat = readPattern(S.road);
+  const followProb = pat.follow ? (pat.follow === 'B' ? o.B : o.P) : null;
+
+  $('advice').innerHTML = `
+    <div class="prob3">
+      ${['B', 'P', 'T'].map((k) => `<div class="pb ${k}${k === top ? ' best' : ''}"><small>${sideName(k)}</small><b>${pct(o[k])}</b></div>`).join('')}
+    </div>
+    <div class="bar"><span class="B" style="width:${o.B * 100}%"></span><span class="P" style="width:${o.P * 100}%"></span><span class="T" style="width:${o.T * 100}%"></span></div>
+    <p class="adv-main">いちばん来やすいのは <b class="c${top}">${sideName(top)}</b>（TIEを除くと BANKER ${pct(o.B / noTie)}・PLAYER ${pct(o.P / noTie)}）</p>
+    <div class="adv-list">
+      <div class="adv-h">${good.length ? '期待値がプラス（有利）のベット' : '有利なベットはありません。損が小さい順'}</div>
+      ${best.slice(0, 4).map((r) => `<div class="adv-row"><span>${BET_DEFS[r.id].name}${CAVEAT[r.id] ? `<small class="cav">${CAVEAT[r.id]}</small>` : ''}</span><span class="muted">当たる ${pct(r.hit)}</span><b class="${r.ev > 0 ? 'plus' : 'minus'}">${evTxt(r.ev)}</b></div>`).join('')}
+      ${up.length ? `<div class="adv-h">このシューでいつもより当たりやすいサイドベット</div>${up.map((r) => `<div class="adv-row"><span>${BET_DEFS[r.id].name}</span><span class="muted">当たる ${pct(r.hit)}</span><b class="minus">${evTxt(r.ev)}<small>（普段 ${evTxt(base(r.id))}）</small></b></div>`).join('')}` : ''}
+      <div class="adv-h">ペアの確率</div>
+      <div class="adv-row"><span>BANKER PAIR / PLAYER PAIR</span><span></span><b>${pct(o.hit.BP, 2)}</b></div>
+    </div>
+    <div class="flow">
+      <div class="adv-h">流れ（大路）の読み</div>
+      <p class="flow-kind"><b>${pat.label}</b></p>
+      <p class="small">${pat.desc}</p>
+      ${pat.follow ? `<p class="small">流れ派の読み：<b class="c${pat.follow}">${sideName(pat.follow)}</b>（ただし計算上の確率は ${pct(followProb)} のまま）</p>` : ''}
+      <p class="small muted">※ 罫線の流れは、次のゲームの確率を変えません。上の％は残りのカードから計算した本当の確率です。流れで選んでも当たる確率は変わりません。</p>
+    </div>`;
 }
 
 function renderStats() {
@@ -404,13 +511,15 @@ function renderRules() {
 function renderSettings() {
   $('bankerRule').innerHTML = Object.entries(BANKER_RULES).map(([k, v]) => `<label class="radio"><input type="radio" name="bankerRule" value="${k}" ${S.settings.bankerRule === k ? 'checked' : ''}> ${v.label}<small>期待値 ${HOUSE_EDGE.banker[k] > 0 ? '+' : ''}${HOUSE_EDGE.banker[k]}%</small></label>`).join('');
   $('speed').innerHTML = Object.entries(SPEED).map(([k, v]) => `<label class="radio inline"><input type="radio" name="speed" value="${k}" ${S.settings.speed === k ? 'checked' : ''}> ${v.label}</label>`).join('');
+  $('preDeal').innerHTML = PRE_DEAL.map((n) => `<label class="radio inline"><input type="radio" name="preDeal" value="${n}" ${S.settings.preDeal === n ? 'checked' : ''}> ${n ? n + 'ゲーム' : '進めない'}</label>`).join('');
   $('keepBets').checked = S.settings.keepBets;
   $('refillAsk').hidden = true;
   $('refillBtn').hidden = false;
 }
 document.addEventListener('change', (e) => {
   const t = e.target;
-  if (t.name === 'bankerRule') { S.settings.bankerRule = t.value; refreshBankerLabel(); save(); }
+  if (t.name === 'bankerRule') { S.settings.bankerRule = t.value; refreshBankerLabel(); renderAdvice(); save(); }
+  else if (t.name === 'preDeal') { S.settings.preDeal = +t.value; save(); toast('次の新しいシューから反映されます'); }
   else if (t.name === 'speed') { S.settings.speed = t.value; save(); }
   else if (t.id === 'keepBets') { S.settings.keepBets = t.checked; save(); }
 });
@@ -476,14 +585,17 @@ $('refillNo').onclick = () => { $('refillAsk').hidden = true; $('refillBtn').hid
 $('refillYes').onclick = () => {
   S.balance = START;
   S.stats = defaults().stats;
-  S.road = [];
   S.bets = {}; S.actions = []; S.lastBets = null; S.result = null;
-  shoe = new Shoe(8);
+  startShoe();
   save();
   renderSettings(); renderSpots(); renderRoads(); renderStats();
   $('payout').innerHTML = '<li class="muted">まだゲームをしていません</li>';
   toast('残高を 1,000,000ウォンに戻しました');
 };
+
+// 画面の向き・大きさが変わったら罫線の列数を合わせ直す
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderRoads, 150); });
 
 window.addEventListener('keydown', (e) => {
   if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -497,9 +609,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 // ---------------- 起動 ----------------
+if (!PRE_DEAL.includes(S.settings.preDeal)) S.settings.preDeal = 20;
+if (!restoreShoe()) startShoe();
+save();
 buildTable();
 buildChips();
 renderSpots();
 renderRoads();
 renderStats();
-window.__bac = { S, get shoe() { return shoe; }, set shoe(v) { shoe = v; }, deal, place }; // テスト用
+window.__bac = { S, get shoe() { return shoe; }, set shoe(v) { shoe = v; }, deal, place, startShoe, renderRoads }; // テスト用

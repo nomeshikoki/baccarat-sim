@@ -27,6 +27,13 @@ async def main():
         await pg.evaluate("__bac.S.settings.speed='instant'")
 
         check('初期残高は1,000,000ウォン', await num(pg, '#balance') == 1000000)
+        check('シューの最初の20ゲームが進んだ状態から始まる', await pg.evaluate("__bac.S.road.length") == 20)
+        check('大路にTIE以外の結果がすべて丸で並ぶ', await pg.locator('#bigroad .br.P, #bigroad .br.B').count() == await pg.evaluate("__bac.S.road.filter(r=>r.w!=='T').length"))
+        check('大眼仔・小路・曱甴路が描かれる', await pg.locator('#bigEye .dr').count() > 0 and await pg.locator('#smallRoad .dr').count() > 0 and await pg.locator('#cockroach .dr').count() > 0)
+        check('問路（庄・闲）が2行ある', await pg.locator('.ask-row').count() == 2)
+        probs = await pg.evaluate("[...document.querySelectorAll('.prob3 .pb b')].map(e=>parseFloat(e.textContent))")
+        check('アドバイスにB・P・Tの確率（合計100%）', len(probs) == 3 and abs(sum(probs) - 100) < 0.25, str(probs))
+        check('アドバイスに流れの読みと注意書き', '流れ（大路）の読み' in await pg.inner_text('#advice') and '確率を変えません' in await pg.inner_text('#advice'))
         check('ベットエリアが33か所ある', await pg.locator('.spot').count() == 33)
         check('パンフレットと同じ表記（to 1・MAX・丸数字）', '150 to 1' in await pg.inner_text('.spot[data-bet=BN1]') and 'MAX 300,000' in await pg.inner_text('.spot[data-bet=BN1]') and await pg.locator('.mk').count() == 14)
         await pg.click('.spot[data-bet=P]')
@@ -113,6 +120,11 @@ async def main():
         bal = await num(pg, '#balance')
         await pg.reload(); await pg.wait_for_timeout(300)
         check('再読み込みしても残高が残る', await num(pg, '#balance') == bal)
+        await pg.evaluate("__bac.S.settings.speed='instant'")
+        await pg.keyboard.press('Space'); await pg.wait_for_timeout(100)
+        road_n, rem = await pg.evaluate("[__bac.S.road.length, __bac.shoe.remaining]")
+        await pg.reload(); await pg.wait_for_timeout(300)
+        check('再読み込みしても同じシューの続き（罫線と残りカード）', await pg.evaluate("[__bac.S.road.length, __bac.shoe.remaining]") == [road_n, rem], f'{road_n},{rem}')
         check('設定（BANKERルール）も残る', await pg.evaluate("__bac.S.settings.bankerRule") == 'even')
 
         # ルール・設定
@@ -123,8 +135,11 @@ async def main():
         await pg.click('#settingsBtn')
         await pg.click('#refillBtn')
         check('残高を戻すときは確認が出る', await pg.is_visible('#refillAsk'))
+        await pg.click('input[name=preDeal][value="10"]')
         await pg.click('#refillYes')
         check('残高を1,000,000ウォンに戻せる', await num(pg, '#balance') == 1000000)
+        check('設定で最初に進めるゲーム数を変えられる（10ゲーム）', await pg.evaluate("__bac.S.road.length") == 10)
+        await pg.click('input[name=preDeal][value="20"]')
         await pg.click('#settingsDlg [data-close]')
 
         # 通常のシャッフル（本物の山札で200ゲーム）
@@ -133,7 +148,7 @@ async def main():
             await pg.keyboard.press('Space')
         await pg.wait_for_timeout(300)
         check('本物の山札で120ゲーム連続で配れる', await pg.evaluate("__bac.S.stats.rounds") >= 120)
-        check('シャッフルされると新しいシューとして罫線が始まり直す', await pg.evaluate("__bac.S.road.length") < 120)
+        check('シャッフルされると新しいシューとして罫線が始まり直す（20ゲーム進めた状態から）', 20 <= await pg.evaluate("__bac.S.road.length") < 120)
 
         # スマホ
         m = await b.new_page(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True)
@@ -146,6 +161,28 @@ async def main():
         await m.tap('.spot[data-bet=B]')
         check('スマホでタップしてベットできる', await num(m, '#betTotal') == 10000)
         await m.screenshot(path='/tmp/bac_mobile.png')
+
+        # iPhone の横画面：テーブルが横向き（90度回転）で1画面に収まる
+        for (w, h) in [(844, 390), (844, 340), (667, 375), (932, 430)]:
+            l = await b.new_page(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True)
+            await l.goto(URL); await l.wait_for_timeout(300)
+            g = await l.evaluate('''() => { const r = (s) => document.querySelector(s).getBoundingClientRect();
+              const spots = [...document.querySelectorAll('.spot')].map(e => e.getBoundingClientRect());
+              return { ovx: document.documentElement.scrollWidth - innerWidth, ovy: document.documentElement.scrollHeight - innerHeight,
+                t: r('.table'), P: r('.spot[data-bet=P]'), B: r('.spot[data-bet=B]'), BP: r('.spot[data-bet=BP]'), PN1: r('.spot[data-bet=PN1]'), PN2: r('.spot[data-bet=PN2]'),
+                deal: r('#dealBtn'), inside: spots.every(s => s.top >= 0 && s.bottom <= innerHeight && s.left >= 0 && s.right <= innerWidth),
+                cards: r('.deal-area') } }''')
+            ok = (g['ovx'] <= 0 and g['ovy'] <= 0 and g['t']['width'] > g['t']['height'] and g['P']['right'] <= g['B']['left']
+                  and g['B']['top'] > g['BP']['bottom'] and g['PN1']['right'] <= g['PN2']['left'] + 1 and g['inside']
+                  and g['deal']['bottom'] <= h and g['cards']['left'] >= g['t']['right'])
+            check(f'横画面 {w}×{h}：テーブルが横向きで全エリアと「配る」が1画面に収まる', ok, json.dumps({k: g[k] for k in ('ovx', 'ovy', 'inside')}))
+            if (w, h) == (844, 390):
+                await l.evaluate("__bac.S.settings.speed='instant'")
+                await l.tap('.spot[data-bet=P]'); await l.tap('#dealBtn'); await l.wait_for_timeout(200)
+                check('横画面でタップしてベット・配る', await l.locator('#cardsP .card').count() >= 2 and await l.evaluate("__bac.S.road.length") == 21)
+                check('横画面で右側のパネルがスクロールできる', await l.evaluate("(e => e.scrollHeight > e.clientHeight && getComputedStyle(e).overflowY === 'auto')(document.querySelector('.side-panel'))"))
+                await l.screenshot(path='/tmp/bac_landscape.png')
+            await l.close()
 
         check('コンソールエラーがない', not errs, '; '.join(errs[:3]))
         await b.close()
