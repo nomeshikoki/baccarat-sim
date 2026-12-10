@@ -359,7 +359,8 @@ button { font: inherit; color: inherit; }
 .droads2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ask { display: grid; gap: 4px; margin-top: 8px; }
 .ask-row { display: flex; align-items: center; gap: 6px; background: rgba(0, 0, 0, 0.25); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; }
-.ask-row b { font-size: 0.78rem; }
+.ask-row b { font-size: 0.78rem; margin-right: auto; }
+.ask .road-label { margin: 0; }
 .ask-row.B b { color: #b5cbff; }
 .ask-row.P b { color: #ffb3ad; }
 .ask-row .muted { margin-right: auto; font-size: 0.68rem; }

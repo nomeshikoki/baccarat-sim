@@ -1,8 +1,8 @@
 // 画面の制御：ベット・配札演出・精算・罫線・設定
-import { Shoe, dealRound, settle, betMultiplier, handTotal, NUMBER_ODDS, RANK_LABEL, SUITS, BANKER_RULES, BET_DEFS } from './engine.js?v=202612090849';
-import { HOUSE_EDGE } from './house-edge.js?v=202612090849';
-import { allRoads, askRoad, readPattern, placeGrid, colorColumns } from './roads.js?v=202612090849';
-import { nextHandOdds, rankCounts, fullShoeCounts } from './odds.js?v=202612090849';
+import { Shoe, dealRound, settle, betMultiplier, handTotal, NUMBER_ODDS, RANK_LABEL, SUITS, BANKER_RULES, BET_DEFS } from './engine.js?v=202612100036';
+import { HOUSE_EDGE } from './house-edge.js?v=202612100036';
+import { allRoads, askRoad, readPattern, placeGrid, colorColumns } from './roads.js?v=202612100036';
+import { nextHandOdds, rankCounts, fullShoeCounts } from './odds.js?v=202612100036';
 
 const $ = (id) => document.getElementById(id);
 const KEY = 'baccarat-sim-v2'; // v2：ウォン単位
@@ -24,21 +24,21 @@ const M = (id) => `<span class="max">MAX ${MAX[id].toLocaleString('en-US')}</spa
 const CELL = {
   B3: () => `<span class="nm3">BANKER <br class="x">3 CARDS <br class="x">WIN</span><b class="to big">5 to 1</b>${M('B3')}`,
   P3: () => `<span class="nm3">PLAYER <br class="x">3 CARDS <br class="x">WIN</span><b class="to big">4 to 1</b>${M('P3')}`,
-  BP: () => `<span class="nm">BANKER <br class="x">PAIR</span><span class="pill navy">庄对子</span><b class="to big">11 to 1</b>${M('BP')}`,
-  PP: () => `<span class="nm red">PLAYER <br class="x">PAIR</span><span class="pill red">闲对子</span><b class="to big">11 to 1</b>${M('PP')}`,
+  BP: () => `<span class="nm">BANKER <br class="x">PAIR</span><b class="to big">11 to 1</b>${M('BP')}`,
+  PP: () => `<span class="nm red">PLAYER <br class="x">PAIR</span><b class="to big">11 to 1</b>${M('PP')}`,
   B6: () => `<span class="pill purple">BIG 6<small>3 cards</small></span><span class="to">50 to 1</span>${M('B6')}`,
   S6: () => `<span class="pill purple">SMALL 6<small>2 cards</small></span><span class="to">22 to 1</span>${M('S6')}`,
   L6: () => `<span class="pill purple">LUCKY 6</span><span class="to sm">2 cards 12 to 1<br>3 cards 20 to 1</span>${M('L6')}`,
   B7: () => `<span class="pill purple">BIG 7<small>3 cards</small></span><span class="to">30 to 1</span>${M('B7')}`,
   S7: () => `<span class="pill purple">SMALL 7<small>2 cards</small></span><span class="to">15 to 1</span>${M('S7')}`,
   DT: () => `<span class="pill purple">DRAGON <br class="x">TIGER</span><span class="to sm">4 cards 30 to 1<br>5 cards 40 to 1<br>6 cards 100 to 1</span>${M('DT')}`,
-  B: () => `<span class="pill navy big">BANKER <br class="x">庄</span><b class="to huge">1 to 1</b>${M('B')}`,
-  P: () => `<span class="pill red big">PLAYER <br class="x">闲</span><b class="to huge">1 to 1</b>${M('P')}`,
-  T: () => `<span class="pill green big">TIE 和</span><b class="to huge">8 to 1</b>${M('T')}`,
+  B: () => `<span class="pill navy big">BANKER</span><b class="to huge">1 to 1</b>${M('B')}`,
+  P: () => `<span class="pill red big">PLAYER</span><b class="to huge">1 to 1</b>${M('P')}`,
+  T: () => `<span class="pill green big">TIE</span><b class="to huge">8 to 1</b>${M('T')}`,
   T03: () => `<b class="tie-n">0〜3 TIE</b><span class="to">40 to 1</span>${M('T03')}`,
   T46: () => `<b class="tie-n">4〜6 TIE</b><span class="to">20 to 1</span>${M('T46')}`,
   T79: () => `<b class="tie-n">7〜9 TIE</b><span class="to">17 to 1</span>${M('T79')}`,
-  PLUS: () => `<span class="nm gold">PAIR PLUS</span><span class="pill yellow">对子</span><span class="to sm">Single<span class="l"> Pair :</span> 4 to 1<br>Double<span class="l"> Pair :</span> 20 to 1<br>Twins<span class="l"> Pair :</span> 100 to 1</span>${M('PLUS')}`,
+  PLUS: () => `<span class="nm gold">PAIR PLUS</span><span class="to sm">Single<span class="l"> Pair :</span> 4 to 1<br>Double<span class="l"> Pair :</span> 20 to 1<br>Twins<span class="l"> Pair :</span> 100 to 1</span>${M('PLUS')}`,
 };
 const SPEED = { normal: { label: '普通', ms: 420 }, fast: { label: '速い', ms: 160 }, instant: { label: '一瞬', ms: 0 } };
 
@@ -367,7 +367,7 @@ const sideName = (s) => (s === 'P' ? 'PLAYER' : s === 'B' ? 'BANKER' : 'TIE');
 const DOT = { bigEye: 'ring', small: 'dot', cockroach: 'slash' };
 
 function renderRoads() {
-  // 珠盤路（ビーズ）：1ゲーム1マス、上から下・左から右
+  // ビーズロード：1ゲーム1マス、上から下・左から右
   const COLS = 12;
   const start = Math.max(0, Math.ceil((S.road.length - COLS * ROWS) / ROWS) * ROWS);
   const recent = S.road.slice(start);
@@ -376,7 +376,7 @@ function renderRoads() {
     const col = Math.floor(i / ROWS), row = i % ROWS;
     const r = recent[col * ROWS + row];
     html += r
-      ? `<span class="bd ${r.w}" style="grid-column:${col + 1};grid-row:${row + 1}">${r.w === 'B' ? '庄' : r.w === 'P' ? '闲' : '和'}${r.pp ? '<i class="pp"></i>' : ''}${r.bp ? '<i class="bpd"></i>' : ''}</span>`
+      ? `<span class="bd ${r.w}" style="grid-column:${col + 1};grid-row:${row + 1}">${r.w}${r.pp ? '<i class="pp"></i>' : ''}${r.bp ? '<i class="bpd"></i>' : ''}</span>`
       : `<span class="bd empty" style="grid-column:${col + 1};grid-row:${row + 1}"></span>`;
   }
   $('bead').innerHTML = html;
@@ -386,7 +386,7 @@ function renderRoads() {
   $('counts').innerHTML = `<span class="ct B">B ${c.B}<small>${Math.round((c.B / n) * 100)}%</small></span><span class="ct P">P ${c.P}<small>${Math.round((c.P / n) * 100)}%</small></span><span class="ct T">T ${c.T}<small>${Math.round((c.T / n) * 100)}%</small></span><span class="ct">Bペア ${c.bp}</span><span class="ct">Pペア ${c.pp}</span>`;
   $('shoeInfo').textContent = `${S.road.length}ゲーム目まで・残り ${shoe.remaining}枚`;
 
-  // 大路（TIEは斜線、ペアは小さな点）
+  // ビッグロード（TIEは斜線、ペアは小さな点）
   const R = allRoads(S.road);
   const big = placeGrid(R.cols, ROWS);
   if (R.leadTies && !R.cols.length) big.cells.set('0,0', { w: 'T0', ties: R.leadTies });
@@ -401,11 +401,11 @@ function renderRoads() {
   draw('smallRoad', R.small, 20, 'dot');
   draw('cockroach', R.cockroach, 20, 'slash');
 
-  // 問路：次が BANKER / PLAYER なら下三路に何色が付くか
+  // 予測表示：次が BANKER / PLAYER ならビッグアイボーイ・スモール・コックローチに何色が付くか
   const icon = (kind, col) => (col ? `<i class="dr ${kind} ${col}" title="${col === 'R' ? '赤' : '青'}"></i>` : '<i class="dr none" title="まだ書き始めていない">–</i>');
-  $('ask').innerHTML = ['B', 'P'].map((side) => {
+  $('ask').innerHTML = '<div class="road-label">次の結果で付く色（左からビッグアイ・スモール・コックローチ）</div>' + ['B', 'P'].map((side) => {
     const a = askRoad(S.road, side);
-    return `<div class="ask-row ${side}"><b>${side === 'B' ? '庄問路' : '闲問路'}</b><span class="muted">次が${sideName(side)}なら</span>${icon('ring', a.bigEye)}${icon('dot', a.small)}${icon('slash', a.cockroach)}</div>`;
+    return `<div class="ask-row ${side}"><b>${sideName(side)}が来たら</b>${icon('ring', a.bigEye)}${icon('dot', a.small)}${icon('slash', a.cockroach)}</div>`;
   }).join('');
   renderAdvice();
 }
@@ -457,7 +457,7 @@ function renderAdvice() {
       <div class="adv-row"><span>BANKER PAIR / PLAYER PAIR</span><span></span><b>${pct(o.hit.BP, 2)}</b></div>
     </div>
     <div class="flow">
-      <div class="adv-h">流れ（大路）の読み</div>
+      <div class="adv-h">流れ（ビッグロード）の読み</div>
       <p class="flow-kind"><b>${pat.label}</b></p>
       <p class="small">${pat.desc}</p>
       ${pat.follow ? `<p class="small">流れ派の読み：<b class="c${pat.follow}">${sideName(pat.follow)}</b>（ただし計算上の確率は ${pct(followProb)} のまま）</p>` : ''}

@@ -28,12 +28,15 @@ async def main():
 
         check('初期残高は1,000,000ウォン', await num(pg, '#balance') == 1000000)
         check('シューの最初の20ゲームが進んだ状態から始まる', await pg.evaluate("__bac.S.road.length") == 20)
-        check('大路にTIE以外の結果がすべて丸で並ぶ', await pg.locator('#bigroad .br.P, #bigroad .br.B').count() == await pg.evaluate("__bac.S.road.filter(r=>r.w!=='T').length"))
+        check('ビッグロードにTIE以外の結果がすべて丸で並ぶ', await pg.locator('#bigroad .br.P, #bigroad .br.B').count() == await pg.evaluate("__bac.S.road.filter(r=>r.w!=='T').length"))
         check('大眼仔・小路・曱甴路が描かれる', await pg.locator('#bigEye .dr').count() > 0 and await pg.locator('#smallRoad .dr').count() > 0 and await pg.locator('#cockroach .dr').count() > 0)
-        check('問路（庄・闲）が2行ある', await pg.locator('.ask-row').count() == 2)
+        check('予測表示（BANKER・PLAYERが来たら）が2行ある', await pg.locator('.ask-row').count() == 2)
         probs = await pg.evaluate("[...document.querySelectorAll('.prob3 .pb b')].map(e=>parseFloat(e.textContent))")
         check('アドバイスにB・P・Tの確率（合計100%）', len(probs) == 3 and abs(sum(probs) - 100) < 0.25, str(probs))
-        check('アドバイスに流れの読みと注意書き', '流れ（大路）の読み' in await pg.inner_text('#advice') and '確率を変えません' in await pg.inner_text('#advice'))
+        check('アドバイスに流れの読みと注意書き', '流れ（ビッグロード）の読み' in await pg.inner_text('#advice') and '確率を変えません' in await pg.inner_text('#advice'))
+        tbl_txt = await pg.inner_text('.table'); road_txt = await pg.inner_text('.roads-panel')
+        check('テーブルに中国語の表記がない', not any(ch in tbl_txt for ch in '庄闲和对超级'))
+        check('罫線にも中国語の表記がない', not any(ch in road_txt for ch in '庄闲和对甴'))
         check('ベットエリアが33か所ある', await pg.locator('.spot').count() == 33)
         check('パンフレットと同じ表記（to 1・MAX・丸数字）', '150 to 1' in await pg.inner_text('.spot[data-bet=BN1]') and 'MAX 300,000' in await pg.inner_text('.spot[data-bet=BN1]') and await pg.locator('.mk').count() == 14)
         await pg.click('.spot[data-bet=P]')
@@ -114,7 +117,7 @@ async def main():
             await rig(pg, [10, 10, 9, 7]); await pg.click('#dealBtn'); await pg.wait_for_timeout(60)
         n1 = len(await pg.locator('#bead .bd:not(.empty)').all())
         check('罫線（ビーズ）に結果が増える', n1 == n0 + 5, f'{n0}→{n1}')
-        check('大路に連続したPLAYERが縦に並ぶ', await pg.locator('#bigroad .br.P').count() >= 5)
+        check('ビッグロードに連続したPLAYERが縦に並ぶ', await pg.locator('#bigroad .br.P').count() >= 5)
 
         # 保存
         bal = await num(pg, '#balance')

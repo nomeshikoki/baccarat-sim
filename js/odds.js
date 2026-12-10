@@ -1,6 +1,6 @@
 // 残りのカードから「次の1ゲーム」の確率と各ベットの期待値をきっちり計算する
 // （乱数のシミュレーションではなく、残りカードのすべての出方を数え上げる）。
-import { bankerDraws, betMultiplier, BET_DEFS } from './engine.js?v=202612090849';
+import { bankerDraws, betMultiplier, BET_DEFS } from './engine.js?v=202612100036';
 
 /** 残りのカードを数字（1〜13）ごとに数える。counts[rank] */
 export function rankCounts(cards, pos = 0) {
